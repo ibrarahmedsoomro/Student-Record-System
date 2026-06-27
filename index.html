@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>File Manager</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Courier New',monospace;background:#0f0f0f;color:#e0e0e0;min-height:100vh;padding:2rem}
+  h1{font-size:1.3rem;color:#4ade80;margin-bottom:0.3rem}
+  .subtitle{font-size:0.75rem;color:#555;margin-bottom:2rem}
+  .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.5rem}
+  .op-btn{padding:12px 8px;border:1px solid #333;border-radius:6px;background:#1a1a1a;color:#888;cursor:pointer;font-family:'Courier New',monospace;font-size:12px;transition:all 0.15s;display:flex;flex-direction:column;align-items:center;gap:5px}
+  .op-btn:hover{border-color:#555;color:#ccc}
+  .op-btn.active.create{border-color:#4ade80;color:#4ade80;background:#0d2016}
+  .op-btn.active.read{border-color:#60a5fa;color:#60a5fa;background:#0d1a2e}
+  .op-btn.active.update{border-color:#fbbf24;color:#fbbf24;background:#211a0a}
+  .op-btn.active.delete{border-color:#f87171;color:#f87171;background:#2a0d0d}
+  .op-btn .icon{font-size:18px}
+  .panel{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:8px;padding:1.25rem;margin-bottom:1rem}
+  .panel-label{font-size:11px;color:#555;margin-bottom:1rem;letter-spacing:0.08em;text-transform:uppercase}
+  .field{margin-bottom:12px}
+  .field label{font-size:11px;color:#888;display:block;margin-bottom:5px}
+  .field input,.field textarea,.field select{width:100%;background:#0f0f0f;border:1px solid #333;border-radius:4px;padding:8px 10px;color:#e0e0e0;font-family:'Courier New',monospace;font-size:13px;outline:none;transition:border 0.15s}
+  .field input:focus,.field textarea:focus{border-color:#555}
+  .field textarea{height:80px;resize:vertical}
+  .sub-ops{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .sub-btn{padding:8px;font-size:12px;font-family:'Courier New',monospace;background:#0f0f0f;border:1px solid #333;border-radius:4px;cursor:pointer;color:#888;transition:all 0.15s}
+  .sub-btn:hover{border-color:#555;color:#ccc}
+  .sub-btn.active{background:#211a0a;border-color:#fbbf24;color:#fbbf24}
+  .run-btn{width:100%;padding:10px;font-size:13px;font-family:'Courier New',monospace;border:none;border-radius:6px;cursor:pointer;transition:all 0.15s;font-weight:bold;margin-top:4px}
+  .run-btn:active{transform:scale(0.98)}
+  .btn-create{background:#166534;color:#4ade80}
+  .btn-create:hover{background:#15803d}
+  .btn-read{background:#1e3a5f;color:#60a5fa}
+  .btn-read:hover{background:#1d4ed8}
+  .btn-update{background:#7c4f0a;color:#fbbf24}
+  .btn-update:hover{background:#92400e}
+  .btn-delete{background:#7f1d1d;color:#f87171}
+  .btn-delete:hover{background:#991b1b}
+  .terminal{background:#0a0a0a;border:1px solid #2a2a2a;border-radius:8px;padding:12px;min-height:120px;max-height:200px;overflow-y:auto;font-size:12px;line-height:1.7}
+  .terminal .prompt{color:#555}
+  .terminal .ok{color:#4ade80}
+  .terminal .err{color:#f87171}
+  .terminal .info{color:#60a5fa}
+  .terminal .content{color:#e0e0e0;white-space:pre-wrap;padding-left:12px;border-left:2px solid #2a2a2a;margin:4px 0}
+  .empty{color:#555;font-size:12px;text-align:center;padding:2rem 0}
+  .file-count{font-size:11px;color:#555;text-align:right;margin-bottom:1rem}
+</style>
+</head>
+<body>
+
+<h1>📁 file_manager.py</h1>
+<div class="subtitle">Flask backend connected — files save ho rahe hain disk pe</div>
+
+<div class="ops">
+  <button class="op-btn create active" onclick="setOp('create')" id="btn-create">
+    <span class="icon">➕</span>
+    <span>Create</span>
+  </button>
+  <button class="op-btn read" onclick="setOp('read')" id="btn-read">
+    <span class="icon">📖</span>
+    <span>Read</span>
+  </button>
+  <button class="op-btn update" onclick="setOp('update')" id="btn-update">
+    <span class="icon">✏️</span>
+    <span>Update</span>
+  </button>
+  <button class="op-btn delete" onclick="setOp('delete')" id="btn-delete">
+    <span class="icon">🗑️</span>
+    <span>Delete</span>
+  </button>
+</div>
+
+<div class="panel">
+  <div class="panel-label" id="panel-label">create file</div>
+  <div id="panel-body"></div>
+</div>
+
+<div class="terminal" id="terminal">
+  <span class="prompt">$ python app.py — server running on :5000</span><br>
+  <span class="info">Ready. Select an operation above.</span>
+</div>
+
+<script>
+const API = 'http://127.0.0.1:5000';
+let currentOp = 'create';
+let updateMode = 'rename';
+
+function log(msg, type='info'){
+  const t = document.getElementById('terminal');
+  t.innerHTML += '<br><span class="'+type+'">'+msg+'</span>';
+  t.scrollTop = t.scrollHeight;
+}
+
+function logContent(text){
+  const t = document.getElementById('terminal');
+  t.innerHTML += '<br><div class="content">'+text.replace(/</g,'&lt;')+'</div>';
+  t.scrollTop = t.scrollHeight;
+}
+
+function setOp(op){
+  currentOp = op;
+  ['create','read','update','delete'].forEach(o=>{
+    const b = document.getElementById('btn-'+o);
+    b.className = 'op-btn '+o+(o===op?' active':'');
+  });
+  renderPanel();
+}
+
+function renderPanel(){
+  const pb = document.getElementById('panel-body');
+  const pl = document.getElementById('panel-label');
+
+  if(currentOp === 'create'){
+    pl.textContent = 'create file';
+    pb.innerHTML = `
+    <div class="field"><label>File name</label><input id="c-name" type="text" placeholder="notes.txt"></div>
+    <div class="field"><label>Content</label><textarea id="c-content" placeholder="Write your content here..."></textarea></div>
+    <button class="run-btn btn-create" onclick="doCreate()">➕ Create File</button>`;
+
+  } else if(currentOp === 'read'){
+    pl.textContent = 'read file';
+    pb.innerHTML = `
+    <div class="field"><label>File name</label><input id="r-name" type="text" placeholder="notes.txt"></div>
+    <button class="run-btn btn-read" onclick="doRead()">📖 Read File</button>`;
+
+  } else if(currentOp === 'update'){
+    pl.textContent = 'update file';
+    pb.innerHTML = `
+    <div class="field"><label>File name</label><input id="u-name" type="text" placeholder="notes.txt"></div>
+    <div class="sub-ops">
+      <button class="sub-btn active" id="sub-rename" onclick="setSubOp('rename')">1. Rename</button>
+      <button class="sub-btn" id="sub-append" onclick="setSubOp('append')">2. Append</button>
+      <button class="sub-btn" id="sub-overwrite" onclick="setSubOp('overwrite')">3. Overwrite</button>
+    </div>
+    <div id="u-extra">
+      <div class="field"><label>New file name</label><input id="u-newname" type="text" placeholder="new_name.txt"></div>
+    </div>
+    <button class="run-btn btn-update" onclick="doUpdate()">✏️ Apply Update</button>`;
+
+  } else if(currentOp === 'delete'){
+    pl.textContent = 'delete file';
+    pb.innerHTML = `
+    <div class="field"><label>File name</label><input id="d-name" type="text" placeholder="notes.txt"></div>
+    <button class="run-btn btn-delete" onclick="doDelete()">🗑️ Delete File</button>`;
+  }
+}
+
+function setSubOp(mode){
+  updateMode = mode;
+  ['rename','append','overwrite'].forEach(m=>{
+    document.getElementById('sub-'+m).classList.toggle('active', m===mode);
+  });
+  const extra = document.getElementById('u-extra');
+  if(mode==='rename'){
+    extra.innerHTML = '<div class="field"><label>New file name</label><input id="u-newname" type="text" placeholder="new_name.txt"></div>';
+  } else {
+    extra.innerHTML = '<div class="field"><label>Content to '+(mode==='append'?'append':'overwrite with')+'</label><textarea id="u-content" placeholder="Enter content..."></textarea></div>';
+  }
+}
+
+async function doCreate(){
+  const name = document.getElementById('c-name').value.trim();
+  const content = document.getElementById('c-content').value;
+  if(!name){log('Error: file name required','err');return;}
+  log('$ createfile("'+name+'")','prompt');
+  try{
+    const r = await fetch(API+'/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,content})});
+    const d = await r.json();
+    if(r.ok) log('✓ '+d.message,'ok');
+    else log('✗ '+d.error,'err');
+  }catch(e){log('✗ Server se connect nahi ho pa raha — app.py chal raha hai?','err')}
+}
+
+async function doRead(){
+  const name = document.getElementById('r-name').value.trim();
+  if(!name){log('Error: file name required','err');return;}
+  log('$ readfile("'+name+'")','prompt');
+  try{
+    const r = await fetch(API+'/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    const d = await r.json();
+    if(r.ok){log('File content:','info');logContent(d.content);}
+    else log('✗ '+d.error,'err');
+  }catch(e){log('✗ Server se connect nahi ho pa raha — app.py chal raha hai?','err')}
+}
+
+async function doUpdate(){
+  const name = document.getElementById('u-name').value.trim();
+  if(!name){log('Error: file name required','err');return;}
+  log('$ updatefile("'+name+'", mode="'+updateMode+'")','prompt');
+  let body = {name, mode: updateMode};
+  if(updateMode==='rename'){
+    const newname = document.getElementById('u-newname').value.trim();
+    if(!newname){log('Error: new name required','err');return;}
+    body.newname = newname;
+  } else {
+    body.content = document.getElementById('u-content').value;
+  }
+  try{
+    const r = await fetch(API+'/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d = await r.json();
+    if(r.ok) log('✓ '+d.message,'ok');
+    else log('✗ '+d.error,'err');
+  }catch(e){log('✗ Server se connect nahi ho pa raha — app.py chal raha hai?','err')}
+}
+
+async function doDelete(){
+  const name = document.getElementById('d-name').value.trim();
+  if(!name){log('Error: file name required','err');return;}
+  if(!confirm('"'+name+'" permanently delete hoga. Sure?')) return;
+  log('$ deletefile("'+name+'")','prompt');
+  try{
+    const r = await fetch(API+'/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    const d = await r.json();
+    if(r.ok) log('✓ '+d.message,'ok');
+    else log('✗ '+d.error,'err');
+  }catch(e){log('✗ Server se connect nahi ho pa raha — app.py chal raha hai?','err')}
+}
+
+renderPanel();
+</script>
+</body>
+</html>
